@@ -16,6 +16,9 @@ model BpeVocab:
     m_left: vector[int]
     m_right: vector[int]
     m_out: vector[int]
+    // Special atomic tokens (e.g. <|endoftext|>, <|im_start|>)
+    spec_strs: vector[string]
+    spec_ids: vector[int]
 
 fn bpe_new(table_pow2: int) -> BpeVocab:
     cap := 1 << table_pow2
@@ -36,8 +39,20 @@ fn bpe_new(table_pow2: int) -> BpeVocab:
     return BpeVocab(
         0, vector[int](), vector[int](), vector[int](), bid,
         pk, pr, po, cap - 1,
-        vector[int](), vector[int](), vector[int]()
+        vector[int](), vector[int](), vector[int](),
+        vector[string](), vector[int]()
     )
+
+fn bpe_add_special(&v: BpeVocab, tok_str: string) -> int:
+    i := 0
+    while i < v.spec_strs.len():
+        if v.spec_strs[i] == tok_str:
+            return v.spec_ids[i]
+        i = i + 1
+    tid := bpe_add_token_str(&v, tok_str)
+    v.spec_strs.push(tok_str)
+    v.spec_ids.push(tid)
+    return tid
 
 fn bpe_add_token(&v: BpeVocab, &bytes: vector[int]) -> int:
     id := v.vocab_size
@@ -241,13 +256,69 @@ fn bpe_encode_bytes(&v: BpeVocab, &src: vector[int]) -> vector[int]:
     return out
 
 fn bpe_encode_str(&v: BpeVocab, text: string) -> vector[int]:
+    if v.spec_strs.len() == 0:
+        n := len(text)
+        bs := vector[int]()
+        i := 0
+        while i < n:
+            bs.push(byte_at(text, i) & 255)
+            i = i + 1
+        return bpe_encode_bytes(&v, &bs)
+
+    // Split on special tokens atomically first
+    out := vector[int]()
     n := len(text)
-    bs := vector[int]()
-    i := 0
-    while i < n:
-        bs.push(byte_at(text, i) & 255)
-        i = i + 1
-    return bpe_encode_bytes(&v, &bs)
+    seg_start := 0
+    pos := 0
+    while pos < n:
+        matched_idx := -1
+        si := 0
+        while si < v.spec_strs.len():
+            sp := v.spec_strs[si]
+            spl := len(sp)
+            if spl > 0 and pos + spl <= n:
+                ok := 1
+                k := 0
+                while k < spl:
+                    if byte_at(text, pos + k) != byte_at(sp, k):
+                        ok = 0
+                        break
+                    k = k + 1
+                if ok == 1:
+                    matched_idx = si
+                    break
+            si = si + 1
+        if matched_idx >= 0:
+            if pos > seg_start:
+                sub := substring(text, seg_start, pos - seg_start)
+                bs2 := vector[int]()
+                bi := 0
+                while bi < len(sub):
+                    bs2.push(byte_at(sub, bi) & 255)
+                    bi = bi + 1
+                sub_ids := bpe_encode_bytes(&v, &bs2)
+                ui := 0
+                while ui < sub_ids.len():
+                    out.push(sub_ids[ui])
+                    ui = ui + 1
+            out.push(v.spec_ids[matched_idx])
+            pos = pos + len(v.spec_strs[matched_idx])
+            seg_start = pos
+        else:
+            pos = pos + 1
+    if seg_start < n:
+        rem := substring(text, seg_start, n - seg_start)
+        bs3 := vector[int]()
+        bi2 := 0
+        while bi2 < len(rem):
+            bs3.push(byte_at(rem, bi2) & 255)
+            bi2 = bi2 + 1
+        rem_ids := bpe_encode_bytes(&v, &bs3)
+        ui2 := 0
+        while ui2 < rem_ids.len():
+            out.push(rem_ids[ui2])
+            ui2 = ui2 + 1
+    return out
 
 fn bpe_decode(&v: BpeVocab, &ids: vector[int]) -> string:
     sb := strbuf_new(ids.len() * 4 + 16)

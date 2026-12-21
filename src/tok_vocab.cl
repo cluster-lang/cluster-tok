@@ -2,6 +2,7 @@ import std.fs
 import std.strbuf
 import std.binpack
 import std.kdf
+import std.json
 import tok_util
 import bpe_engine
 
@@ -75,6 +76,72 @@ fn vocab_load_builtin() -> BpeVocab:
     while i < words.len():
         _tv_add_word_merges(&v, words[i], &rk)
         i = i + 1
+    // Standard LLM special control tokens
+    bpe_add_special(&v, "<|endoftext|>")
+    bpe_add_special(&v, "<|im_start|>")
+    bpe_add_special(&v, "<|im_end|>")
+    return v
+
+fn _tv_find_token_str(&v: BpeVocab, s: string) -> int:
+    bs := vector[int]()
+    i := 0
+    while i < len(s):
+        bs.push(byte_at(s, i) & 255)
+        i = i + 1
+    return _tv_find_token(&v, &bs)
+
+fn vocab_load_hf_json(path: string) -> BpeVocab:
+    doc := json_parse(read_text(path))
+    if doc.ok == 0 or doc.root < 0:
+        return vocab_load_builtin()
+    v := bpe_new(17)
+    bpe_init_bytes(&v)
+    m_node := doc.jget(doc.root, "model")
+    if m_node >= 0:
+        v_node := doc.jget(m_node, "vocab")
+        if v_node >= 0:
+            // Collect vocab entries from edges
+            ei := 0
+            while ei < doc.edge_parent.len():
+                if doc.edge_parent[ei] == v_node:
+                    tstr := doc.edge_key[ei]
+                    if len(tstr) > 1 or (len(tstr) == 1 and v.byte_id[byte_at(tstr, 0) & 255] < 0):
+                        bpe_add_token_str(&v, tstr)
+                ei = ei + 1
+        merges_node := doc.jget(m_node, "merges")
+        if merges_node >= 0:
+            mlen := doc.arr_len(merges_node)
+            mi := 0
+            while mi < mlen:
+                mstr := doc.as_str(doc.at(merges_node, mi))
+                sp := -1
+                si := 0
+                while si < len(mstr):
+                    if (byte_at(mstr, si) & 255) == 32:
+                        sp = si
+                        break
+                    si = si + 1
+                if sp > 0:
+                    ls := substring(mstr, 0, sp)
+                    rs := substring(mstr, sp + 1, len(mstr) - sp - 1)
+                    lid := _tv_find_token_str(&v, ls)
+                    rid := _tv_find_token_str(&v, rs)
+                    if lid >= 0 and rid >= 0:
+                        oid := _tv_find_token_str(&v, ls + rs)
+                        if oid < 0:
+                            oid = bpe_add_token_str(&v, ls + rs)
+                        bpe_add_merge(&v, lid, rid, oid, mi)
+                mi = mi + 1
+    added := doc.jget(doc.root, "added_tokens")
+    if added >= 0:
+        alen := doc.arr_len(added)
+        ai := 0
+        while ai < alen:
+            t_obj := doc.at(added, ai)
+            c_str := doc.get_str(t_obj, "content", "")
+            if len(c_str) > 0:
+                bpe_add_special(&v, c_str)
+            ai = ai + 1
     return v
 
 fn vocab_load_tiktoken(path: string) -> BpeVocab:

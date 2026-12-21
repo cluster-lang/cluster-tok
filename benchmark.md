@@ -1,6 +1,6 @@
 # `cluster-tok` Benchmark & Feature Comparison
 
-Measured on Linux (`x86_64`) comparing `cluster-tok v1.0.0` (`bin/cluster-tok`, **75 KB** native LLVM `-O2` binary, zero dependencies) against Python 3, `tiktoken` (Rust/Python), HuggingFace `tokenizers`, and `sentencepiece`.
+Measured on Linux (`x86_64`) comparing `cluster-tok v2.0.0` (`bin/cluster-tok`, **96 KB** native LLVM `-O2` binary, zero dependencies) against Python 3, `tiktoken` (Rust/Python), HuggingFace `tokenizers`, and `sentencepiece`.
 
 ---
 
@@ -25,7 +25,10 @@ Measured on Linux (`x86_64`) comparing `cluster-tok v1.0.0` (`bin/cluster-tok`, 
 | **64-bit Packed-Pair Open-Addressed BPE** | ✅ | ✅ | ✅ | ⚠️ (Unigram/BPE) |
 | **4096-Slot Piece Cache** | ✅ | ✅ | ✅ | ❌ |
 | **Reads `.tiktoken` Base64 Vocabs** | ✅ | ✅ | ❌ | ❌ |
+| **Reads HuggingFace `tokenizer.json`** | ✅ | ❌ | ✅ | ❌ |
+| **Special Control Tokens (`<|endoftext|>`, `<|im_start|>`)** | ✅ | ✅ | ✅ | ✅ |
+| **Packed `uint32` Training Binary Export (`--out-bin`)** | ✅ | ❌ | ❌ | ❌ |
 | **Built-in BPE Trainer (`train` -> `.ctok`)** | ✅ | ❌ | ✅ | ✅ |
 | **Zero-Setup Built-in Byte-BPE Vocab** | ✅ | ❌ | ❌ | ❌ |
 | **CLI `encode` / `decode` / `count` / `bench` / `--json`** | ✅ | ❌ (Python API only) | ❌ (Python/Rust lib) | ⚠️ |
-| **Single Zero-Dependency Tiny Binary** | ✅ (**75 KB**) | ❌ (~15+ MB wheel + Python) | ❌ (~30+ MB wheel + Python) | ❌ (~10+ MB) |
+| **Single Zero-Dependency Tiny Binary** | ✅ (**96 KB**) | ❌ (~15+ MB wheel + Python) | ❌ (~30+ MB wheel + Python) | ❌ (~10+ MB) |

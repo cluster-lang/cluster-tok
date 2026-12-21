@@ -1,14 +1,11 @@
 # `cluster-tok` — Ultra-Fast Pure-Cluster BPE AI Tokenizer
 
-`cluster-tok` is a **75 KB** zero-dependency native BPE tokenizer written in pure **Cluster** (`cl`), engineered for maximum throughput in AI/LLM pipelines and RAG token-budgeting:
+`cluster-tok` v2.0.0 is a **96 KB** zero-dependency native BPE tokenizer written in pure **Cluster** (`cl`), engineered for maximum throughput in AI/LLM training and RAG pipelines:
 
-- **64-bit Packed-Pair Open-Addressed Hash Table**: Packs `(left_id << 32) | right_id` into a single 64-bit integer key for `O(1)` BPE merge lookups with zero heap/string allocations in the inner loop.
-- **4096-Slot Word/Piece Cache**: Caches repeated words & code tokens by FNV-1a byte hash (~**96 MB/s** end-to-end throughput including process startup!).
-- **Multiple Vocab Formats + Built-in Trainer**:
-  - Zero-setup built-in English/Code Byte-BPE vocabulary.
-  - Loads OpenAI **`.tiktoken`** base64 rank files (`cl100k_base` format).
-  - Trains custom BPE vocabularies from any corpus (`train`) and saves compact binary **`.ctok`** files.
-- **CLI Commands**: `encode`, `decode`, `count`, `train`, `bench` with `--json` output.
+- **64-bit Packed-Pair Open-Addressed Hash Table + 4096-Slot Piece Cache**: `O(1)` BPE merge lookups with zero string allocations (~**96 MB/s** end-to-end throughput).
+- **Special Atomic Control Tokens**: Supports `<|endoftext|>`, `<|im_start|>`, `<|im_end|>`, and HuggingFace `added_tokens` atomically without splitting.
+- **Universal Vocab Support**: Built-in Byte-BPE, OpenAI **`.tiktoken`**, HuggingFace **`tokenizer.json`**, and binary **`.ctok`** (plus built-in `train` corpus trainer).
+- **LLM Training Dataset Export (`--out-bin`)**: Writes packed `uint32` little-endian token IDs directly for `nanoGPT`, `llm.c`, or PyTorch `np.memmap` training pipelines.
 
 ---
 
@@ -24,6 +21,9 @@ cluster-tok train corpus.txt --vocab-size 4096 -o model.ctok
 
 # Encode or count tokens using a .ctok or .tiktoken vocab
 cluster-tok count --vocab model.ctok prompt.txt
+
+# Pre-tokenize a training corpus into packed uint32 binary IDs for LLM training
+cluster-tok encode --vocab tokenizer.json --file dataset.txt --out-bin train.bin
 
 # Benchmark encoding throughput (MB/s & tok/s)
 cluster-tok bench --vocab model.ctok --runs 20 corpus.txt

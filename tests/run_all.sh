@@ -33,7 +33,7 @@ assert_contains() {
 
 echo "=== 1. CLI Version & Help ==="
 v_out=$($BIN --version)
-assert_contains "version output" "$v_out" "cluster-tok v1.0.0"
+assert_contains "version output" "$v_out" "cluster-tok v2.0.0"
 $BIN --help >/dev/null
 assert_eq "help exit 0" "$?" "0"
 
@@ -80,6 +80,28 @@ assert_contains "count output" "$cnt_out" "Tokens:"
 bn_out=$($BIN bench --vocab "$TMP/custom.ctok" --runs 10 "$TMP/corpus.txt")
 assert_contains "bench MB/s" "$bn_out" "MB/s"
 assert_contains "bench tok/s" "$bn_out" "tok/s"
+
+echo "=== 6. Special Tokens, HuggingFace tokenizer.json & --out-bin ==="
+sp_ids=$($BIN encode "<|im_start|>hello world<|endoftext|>")
+sp_dec=$($BIN decode "$sp_ids")
+assert_eq "special tokens roundtrip" "$sp_dec" "<|im_start|>hello world<|endoftext|>"
+
+cat > "$TMP/hf_tok.json" <<'EOF'
+{
+  "model": {
+    "vocab": {"h":0,"e":1,"l":2,"o":3,"he":256,"llo":257},
+    "merges": ["h e", "l l", "ll o"]
+  },
+  "added_tokens": [{"id": 500, "content": "<|bos|>"}]
+}
+EOF
+hf_ids=$($BIN encode --vocab "$TMP/hf_tok.json" "<|bos|>hello")
+hf_dec=$($BIN decode --vocab "$TMP/hf_tok.json" "$hf_ids")
+assert_eq "hf tokenizer.json roundtrip" "$hf_dec" "<|bos|>hello"
+
+bin_out=$($BIN encode --out-bin "$TMP/train.bin" "hello world")
+assert_contains "out-bin wrote tokens" "$bin_out" "uint32 tokens"
+assert_eq "train.bin non-empty" "$(test -s "$TMP/train.bin" && echo yes || echo no)" "yes"
 
 echo "========================================"
 echo "PASSED: $pass  FAILED: $fail"

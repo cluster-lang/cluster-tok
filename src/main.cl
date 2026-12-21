@@ -3,13 +3,14 @@ import bpe_engine
 import tok_vocab
 import std.fs
 import std.strbuf
+import std.binpack
 import std.sysutil
 
 fn _print_version():
-    println("cluster-tok v1.0.0 (Pure Cluster High-Speed BPE AI Tokenizer)")
+    println("cluster-tok v2.0.0 (Pure Cluster High-Speed BPE AI Tokenizer)")
 
 fn _print_help():
-    println("cluster-tok v1.0.0 - Ultra-Fast Pure-Cluster BPE AI Tokenizer")
+    println("cluster-tok v2.0.0 - Ultra-Fast Pure-Cluster BPE AI Tokenizer")
     println("")
     println("Usage:")
     println("  cluster-tok <command> [options] <input>")
@@ -23,8 +24,9 @@ fn _print_help():
     println("  bench  <file> [--runs N]  Measure encoding throughput (MB/s & tok/s)")
     println("")
     println("Options:")
-    println("  --vocab <path>     Load .ctok or .tiktoken vocab (default: built-in BPE)")
+    println("  --vocab <path>     Load .ctok, .tiktoken, or HuggingFace .json vocab")
     println("  --file <path>      Read input text from file")
+    println("  --out-bin <path>   Write packed uint32 LE token IDs for LLM training")
     println("  --vocab-size <N>   Target vocab size for train (default: 512)")
     println("  --runs <N>         Benchmark iterations (default: 20)")
     println("  -o, --out <path>   Output file path")
@@ -35,8 +37,11 @@ fn _print_help():
 fn _load_vocab(vpath: string) -> BpeVocab:
     if len(vpath) == 0:
         return vocab_load_builtin()
-    if tk_ends_with(tk_to_lower(vpath), ".tiktoken") == 1:
+    lv := tk_to_lower(vpath)
+    if tk_ends_with(lv, ".tiktoken") == 1:
         return vocab_load_tiktoken(vpath)
+    if tk_ends_with(lv, ".json") == 1:
+        return vocab_load_hf_json(vpath)
     return vocab_load_ctok(vpath)
 
 fn _parse_id_list(s: string) -> vector[int]:
@@ -76,6 +81,7 @@ fn main() -> int:
     vocab_path := ""
     in_file := ""
     out_path := ""
+    out_bin := ""
     vocab_sz := 512
     runs := 20
     json_out := 0
@@ -90,6 +96,8 @@ fn main() -> int:
             i = i + 1; in_file = sys_arg(i)
         elif (a == "-o" or a == "--out") and i + 1 < argc:
             i = i + 1; out_path = sys_arg(i)
+        elif a == "--out-bin" and i + 1 < argc:
+            i = i + 1; out_bin = sys_arg(i)
         elif a == "--vocab-size" and i + 1 < argc:
             i = i + 1; vocab_sz = to_int(sys_arg(i))
         elif a == "--runs" and i + 1 < argc:
@@ -135,6 +143,16 @@ fn main() -> int:
         t0 := sys_mono_ns()
         ids := bpe_encode_str(&v, txt)
         dt_us := (sys_mono_ns() - t0) / 1000
+        if len(out_bin) > 0:
+            bb := binbuf_new(ids.len() * 4 + 8)
+            bi := 0
+            while bi < ids.len():
+                binbuf_push_u32_le(&bb, ids[bi])
+                bi = bi + 1
+            binbuf_write_file(&bb, out_bin)
+            binbuf_free(bb)
+            println("Wrote " + str(ids.len()) + " uint32 tokens (" + str(ids.len() * 4) + " B) -> " + out_bin)
+            return 0
         sb := strbuf_new(ids.len() * 6 + 32)
         if json_out == 1:
             strbuf_push(&sb, "{\"tokens\":[")
