@@ -1,5 +1,7 @@
 # `cluster-tok` — Ultra-Fast Pure-Cluster BPE AI Tokenizer
 
+> **Status:** This project is under active development — new features will be continuously added over time, and it is **ready for testing and real-world use**.
+
 `cluster-tok` v2.0.0 is a **96 KB** zero-dependency native BPE tokenizer written in pure **Cluster** (`cl`), engineered for maximum throughput in AI/LLM training and RAG pipelines:
 
 - **64-bit Packed-Pair Open-Addressed Hash Table + 4096-Slot Piece Cache**: `O(1)` BPE merge lookups with zero string allocations (~**96 MB/s** end-to-end throughput).
