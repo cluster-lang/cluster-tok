@@ -1,0 +1,4 @@
+Cluster builds tiny, fast, zero-dependency native tools for AI workflows.
+Tokenizers split text into subword IDs for language models and RAG pipelines.
+Fast BPE encoding saves milliseconds on every prompt and batch job.
+Cluster compiles to native LLVM binaries with instant startup.
